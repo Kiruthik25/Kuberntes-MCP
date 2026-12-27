@@ -1,0 +1,257 @@
+{
+  "uid": "k8s-investigations",
+  "title": "Kubernetes investigations",
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "browser",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Investigations",
+      "type": "stat",
+      "description": "Completed and failed submissions in the selected time range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "none"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (entry_point, outcome) (((last_over_time(investigations_total{job=~\"investigation-.+\"}[$__range]) - investigations_total{job=~\"investigation-.+\"} offset $__range) or last_over_time(investigations_total{job=~\"investigation-.+\"}[$__range])))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{entry_point}} · {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Failed investigations",
+      "type": "stat",
+      "description": "Fraction of investigations that ended in failure.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "none"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "(sum(((last_over_time(investigations_total{job=~\"investigation-.+\",outcome=\"failed\"}[$__range]) - investigations_total{job=~\"investigation-.+\",outcome=\"failed\"} offset $__range) or last_over_time(investigations_total{job=~\"investigation-.+\",outcome=\"failed\"}[$__range]))) or vector(0)) / clamp_min(sum(((last_over_time(investigations_total{job=~\"investigation-.+\"}[$__range]) - investigations_total{job=~\"investigation-.+\"} offset $__range) or last_over_time(investigations_total{job=~\"investigation-.+\"}[$__range]))), 1)",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Failures"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "p95 investigation duration",
+      "type": "stat",
+      "description": "95th percentile of end-to-end investigation time.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "none"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (((last_over_time(investigation_duration_seconds_bucket{job=~\"investigation-.+\"}[$__range]) - investigation_duration_seconds_bucket{job=~\"investigation-.+\"} offset $__range) or last_over_time(investigation_duration_seconds_bucket{job=~\"investigation-.+\"}[$__range]))))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "p95 model latency",
+      "type": "bargauge",
+      "description": "95th percentile per invocation, grouped by model.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, model) (((last_over_time(model_duration_seconds_bucket{job=~\"investigation-.+\"}[$__range]) - model_duration_seconds_bucket{job=~\"investigation-.+\"} offset $__range) or last_over_time(model_duration_seconds_bucket{job=~\"investigation-.+\"}[$__range]))))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{model}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "p95 MCP tool latency",
+      "type": "bargauge",
+      "description": "95th percentile of client-observed call time, grouped by tool.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 8,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, tool) (((last_over_time(tool_duration_seconds_bucket{job=~\"investigation-.+\"}[$__range]) - tool_duration_seconds_bucket{job=~\"investigation-.+\"} offset $__range) or last_over_time(tool_duration_seconds_bucket{job=~\"investigation-.+\"}[$__range]))))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{tool}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Failed tool calls",
+      "type": "bargauge",
+      "description": "Failed MCP calls in the selected time range, including calls the agent recovered from.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 8,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (tool) (((last_over_time(tool_duration_seconds_count{job=~\"investigation-.+\",outcome=\"failed\"}[$__range]) - tool_duration_seconds_count{job=~\"investigation-.+\",outcome=\"failed\"} offset $__range) or last_over_time(tool_duration_seconds_count{job=~\"investigation-.+\",outcome=\"failed\"}[$__range]))) or (0 * sum by (tool) (((last_over_time(tool_duration_seconds_count{job=~\"investigation-.+\"}[$__range]) - tool_duration_seconds_count{job=~\"investigation-.+\"} offset $__range) or last_over_time(tool_duration_seconds_count{job=~\"investigation-.+\"}[$__range]))))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{tool}}"
+        }
+      ]
+    }
+  ]
+}

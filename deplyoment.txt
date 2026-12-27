@@ -1,0 +1,59 @@
+LOCAL KUBERNETES DEPLOYMENT
+
+This runbook uses Docker, Compose v2, kind, and kubectl from the repository
+root. The cluster is named kind, the kubectl context is kind-kind, and the
+application namespace is kubernetes-investigation. Run kind get clusters and
+create the cluster with kind create cluster --name kind if it is missing.
+
+1. Build and load the three images.
+
+   docker compose --profile cli config --quiet
+   docker compose --profile cli build
+   kind load docker-image --name kind multi-agent-agent:local multi-agent-mcp:local multi-agent-streamlit:local
+
+2. Configure access.
+
+   kubectl --context kind-kind apply -f k8s/access.yaml
+
+   Create the groq Secret using the command block in docs/local-deployment.md
+   under "Deploy and verify on kind". It accepts an exported GROQ_API_KEY or
+   prompts for it. You can also export GROQ_MODEL to choose a model.
+
+3. Validate and apply the stack.
+
+   kubectl --context kind-kind apply --dry-run=server -k k8s
+   kubectl --context kind-kind apply -k k8s
+   kubectl --context kind-kind -n kubernetes-investigation rollout status deployment/mcp --timeout=120s
+   kubectl --context kind-kind -n kubernetes-investigation rollout status deployment/streamlit --timeout=120s
+   kubectl --context kind-kind -n kubernetes-investigation get pods,svc,endpointslices
+
+   MCP and Streamlit each have a separate Deployment and ClusterIP Service
+   manifest in k8s/. Expect ready endpoints for MCP on 8765 and Streamlit on
+   8501. k8s/agent-job.yaml runs one CLI question and exits.
+
+4. Verify the agent and Streamlit against the cluster.
+
+   agent_job=$(kubectl --context kind-kind create -f k8s/agent-job.yaml -o name)
+   kubectl --context kind-kind -n kubernetes-investigation wait --for=condition=complete "$agent_job" --timeout=300s
+   kubectl --context kind-kind -n kubernetes-investigation logs "$agent_job"
+   kubectl --context kind-kind -n kubernetes-investigation get pods
+
+   In a separate terminal, expose Streamlit on a local port.
+
+   kubectl --context kind-kind -n kubernetes-investigation port-forward service/streamlit 8502:8501
+
+   Run curl --fail http://127.0.0.1:8502/_stcore/health and open
+   http://127.0.0.1:8502. Submit "List pods in the kubernetes-investigation
+   namespace". Compare the reported pod names with kubectl and check Agent
+   activity for the list_pods call. Port 8502 lets Compose keep using 8501.
+
+5. Inspect or stop the deployment.
+
+   Use kubectl --context kind-kind -n kubernetes-investigation logs
+   deployment/mcp or deployment/streamlit to inspect startup errors. Press
+   Ctrl+C in the port-forward terminal to close local access. To remove the
+   entire application namespace and its associated access resources, run
+   kubectl --context kind-kind delete -k k8s after stopping Compose if in use.
+
+For the full Compose credential setup and Kubernetes Secret commands, see
+docs/local-deployment.md. See docker.txt for the image contents and build flow.

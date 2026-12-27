@@ -1,0 +1,46 @@
+/quDOCKER IMAGES AND COMPOSE
+
+The Dockerfile builds three local images. All three share a Python 3.12 slim
+runtime with the dependencies in requirements.txt. The Dockerfile copies the
+application modules into the corresponding targets. The build context allowlist
+keeps .env, kubeconfig files, virtual environments, and tests out of the images.
+
+Image                         Target      Runtime behavior
+multi-agent-agent:local       agent       Runs cluster_agent.py once per question.
+multi-agent-mcp:local         mcp         Serves read-only MCP tools on port 8765.
+multi-agent-streamlit:local   streamlit   Runs the browser UI on port 8501.
+
+The agent and Streamlit images share the agent logic, MCP client, and log
+analyzer modules. Streamlit runs that shared logic in its own process. A user
+can also run the agent image directly as a CLI or use it in a Kubernetes Job.
+The MCP image runs the server and Kubernetes tool handlers.
+
+Build all images from the repository root.
+
+    docker compose --profile cli config --quiet
+    docker compose --profile cli build
+
+Compose starts MCP and Streamlit as long-running services. The agent belongs
+to the cli profile and runs on demand. The agent and Streamlit use
+http://mcp:8765/mcp on the Compose network. Only Streamlit publishes a host
+port, at http://127.0.0.1:8501. MCP also joins kind's Docker network so it can
+reach the Kubernetes API. It uses a read-only kubeconfig mount with a short-lived
+token for the MCP service account. Agent and Streamlit receive GROQ_API_KEY
+and an optional GROQ_MODEL at runtime.
+
+Follow docs/local-deployment.md to prepare the kubeconfig and credentials,
+then run these commands.
+
+    docker compose up -d --wait mcp streamlit
+    docker compose ps
+    curl --fail http://127.0.0.1:8501/_stcore/health
+    docker compose run --rm agent 'List pods in the kubernetes-investigation namespace'
+
+The MCP health check confirms that its TCP port is listening. Streamlit's
+health check makes an HTTP request. The agent question separately exercises
+Groq, MCP, and the Kubernetes API. Use docker compose logs mcp streamlit for
+startup diagnostics and docker compose down to stop the stack.
+
+The local Kubernetes deployment uses these same tags. kind load docker-image
+imports them into kind so the Pods can use them directly. See deplyoment.txt
+for the Kubernetes steps.

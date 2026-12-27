@@ -1,0 +1,82 @@
+{
+  "prompt": "List the pods in the boutique namespace, including readiness, status, and restart counts.",
+  "expected_tool": {
+    "name": "list_pods",
+    "input_parameters": {
+      "namespace": "boutique"
+    }
+  },
+  "expected_output": "Pods in boutique (NAME READY STATUS RESTARTS AGE):\nauth-6dbc57f778-hlx6r 1/1 Running 0 11h\nboutique-db-restore-q7tg8 0/1 Completed 0 2d4h\nboutique-postgres-0 1/1 Running 1 (35h ago) 2d\nfrontend-bc945dd49-d9zx2 2/2 Running 0 28h\ngateway-76bdc954c6-7bjbf 1/1 Running 0 11h\nnginx-pod 0/1 ImagePullBackOff 0 3h50m\norder-service-7bf59464c8-9s2xj 1/1 Running 0 11h\norders-546d6b99f-xb7vr 1/1 Running 0 11h\nproduct-service-7b9c464544-tzkml 1/1 Running 0 11h\nuser-service-645cc48b47-9cl2b 1/1 Running 0 11h",
+  "pods": [
+    {
+      "name": "auth-6dbc57f778-hlx6r",
+      "ready": 1,
+      "total": 1,
+      "phase": "Running",
+      "restarts": 0
+    },
+    {
+      "name": "boutique-db-restore-q7tg8",
+      "ready": 0,
+      "total": 1,
+      "phase": "Succeeded",
+      "restarts": 0
+    },
+    {
+      "name": "boutique-postgres-0",
+      "ready": 1,
+      "total": 1,
+      "phase": "Running",
+      "restarts": 1
+    },
+    {
+      "name": "frontend-bc945dd49-d9zx2",
+      "ready": 2,
+      "total": 2,
+      "phase": "Running",
+      "restarts": 0
+    },
+    {
+      "name": "gateway-76bdc954c6-7bjbf",
+      "ready": 1,
+      "total": 1,
+      "phase": "Running",
+      "restarts": 0
+    },
+    {
+      "name": "nginx-pod",
+      "ready": 0,
+      "total": 1,
+      "phase": "Pending",
+      "restarts": 0
+    },
+    {
+      "name": "order-service-7bf59464c8-9s2xj",
+      "ready": 1,
+      "total": 1,
+      "phase": "Running",
+      "restarts": 0
+    },
+    {
+      "name": "orders-546d6b99f-xb7vr",
+      "ready": 1,
+      "total": 1,
+      "phase": "Running",
+      "restarts": 0
+    },
+    {
+      "name": "product-service-7b9c464544-tzkml",
+      "ready": 1,
+      "total": 1,
+      "phase": "Running",
+      "restarts": 0
+    },
+    {
+      "name": "user-service-645cc48b47-9cl2b",
+      "ready": 1,
+      "total": 1,
+      "phase": "Running",
+      "restarts": 0
+    }
+  ]
+}

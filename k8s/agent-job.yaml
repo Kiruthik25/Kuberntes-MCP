@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: agent-
+  namespace: kubernetes-investigation
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: agent
+          image: multi-agent-agent:local
+          imagePullPolicy: Never
+          args: ["List pods in the kubernetes-investigation namespace"]
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: investigation-telemetry
+                  key: endpoint
+                  optional: true
+            - name: K8S_MCP_URL
+              value: http://mcp:8765/mcp
+          envFrom:
+            - secretRef:
+                name: groq

@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: streamlit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: streamlit
+  template:
+    metadata:
+      labels:
+        app: streamlit
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: streamlit
+          image: multi-agent-streamlit:local
+          imagePullPolicy: Never
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: investigation-telemetry
+                  key: endpoint
+                  optional: true
+            - name: K8S_MCP_URL
+              value: http://mcp:8765/mcp
+          envFrom:
+            - secretRef:
+                name: groq
+          ports:
+            - name: http
+              containerPort: 8501
+          readinessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: http

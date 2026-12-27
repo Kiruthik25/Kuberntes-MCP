@@ -1,0 +1,63 @@
+x-agent-environment: &agent-environment
+  K8S_MCP_URL: http://mcp:8765/mcp
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  GROQ_MODEL: ${GROQ_MODEL:-}
+
+services:
+  agent:
+    image: multi-agent-agent:local
+    build:
+      context: .
+      target: agent
+    profiles: [cli]
+    environment: *agent-environment
+    depends_on:
+      mcp:
+        condition: service_healthy
+
+  mcp:
+    image: multi-agent-mcp:local
+    build:
+      context: .
+      target: mcp
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment:
+      HOME: /tmp
+      K8S_MCP_HOST: 0.0.0.0
+      K8S_MCP_ALLOWED_HOSTS: mcp:8765
+      KUBECONFIG: /run/kubeconfig
+    volumes:
+      - type: bind
+        source: ${MCP_KUBECONFIG:-./.local/mcp-kubeconfig}
+        target: /run/kubeconfig
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [default, kind]
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 8765), 2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  streamlit:
+    image: multi-agent-streamlit:local
+    build:
+      context: .
+      target: streamlit
+    environment: *agent-environment
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      mcp:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+networks:
+  kind:
+    external: true
+    name: kind

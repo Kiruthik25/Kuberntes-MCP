@@ -1,0 +1,22 @@
+x-telemetry: &telemetry
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+
+services:
+  lgtm:
+    image: grafana/otel-lgtm:0.43.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 5s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - ./observability/provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/investigations.yaml:ro
+      - ./observability/dashboards:/otel-lgtm/investigations:ro
+  agent:
+    environment: *telemetry
+  streamlit:
+    environment: *telemetry
+  mcp:
+    environment: *telemetry

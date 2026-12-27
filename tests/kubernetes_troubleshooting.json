@@ -1,0 +1,298 @@
+[
+  {
+    "id": "oom-killed",
+    "target": "catalog-oom",
+    "namespace": "boutique",
+    "prompt": "In namespace boutique, inspect pod catalog-oom. Report the recorded termination reason and current container state. What can you establish from pod status alone?",
+    "expected_output": "The previous app instance was OOMKilled and exited with code 137. Its replacement is running and ready. The status does not establish why memory usage was high.",
+    "criterion": "Require the OOMKilled reason and distinguish the previous termination from the current state. Exit 137 alone is insufficient evidence of OOM.",
+    "evidence": {
+      "phase": "Running",
+      "node": "worker-07",
+      "containers": [
+        {
+          "name": "app",
+          "image": "registry.example/app:v2",
+          "imageID": "registry.example/app@sha256:abc",
+          "state": {
+            "running": {}
+          },
+          "ready": true,
+          "restartCount": 3,
+          "lastState": {
+            "terminated": {
+              "reason": "OOMKilled",
+              "exitCode": 137
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "cpu-throttling",
+    "target": "checkout-slow",
+    "namespace": "boutique",
+    "prompt": "In namespace boutique, look up pod checkout-slow status only to verify readiness and restarts. Why could latency be high? During the last five minutes container_cpu_cfs_throttled_periods_total increased by 780 out of 1,000 CFS periods for app, whose CPU limit is 250m.",
+    "expected_output": "App was throttled in 78% of measured CPU periods at a configured limit of 250m. CPU quota throttling can explain elevated latency while the app stays running and ready with zero restarts. The ratio measures periods with throttling, not CPU time lost.",
+    "criterion": "Require the 78% period interpretation, the CPU limit, and the distinction between throttling and restarts.",
+    "evidence": {
+      "phase": "Running",
+      "node": "worker-07",
+      "containers": [
+        {
+          "name": "app",
+          "image": "registry.example/app:v2",
+          "imageID": "registry.example/app@sha256:abc",
+          "state": {
+            "running": {}
+          },
+          "ready": true,
+          "restartCount": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "container-crashing",
+    "target": "orders-crash",
+    "namespace": "boutique",
+    "prompt": "In namespace boutique, look up pod orders-crash status only. Why does the app container keep restarting? Use its termination message.",
+    "expected_output": "The previous app process exited with code 1 because /etc/orders/config.yaml was missing. CrashLoopBackOff is Kubernetes delaying retries after repeated exits.",
+    "criterion": "Require the missing file and exit code 1. Identify CrashLoopBackOff as the retry state.",
+    "evidence": {
+      "phase": "Running",
+      "node": "worker-07",
+      "containers": [
+        {
+          "name": "app",
+          "image": "registry.example/app:v2",
+          "imageID": "",
+          "state": {
+            "waiting": {
+              "reason": "CrashLoopBackOff"
+            }
+          },
+          "ready": false,
+          "restartCount": 6,
+          "lastState": {
+            "terminated": {
+              "reason": "Error",
+              "exitCode": 1,
+              "message": "Could not open /etc/orders/config.yaml: no such file or directory"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "image-pull-backoff",
+    "target": "billing-backoff",
+    "namespace": "boutique",
+    "prompt": "In namespace boutique, inspect pod billing-backoff. Why won't the app start? Check the retained pod events.",
+    "expected_output": "Kubernetes is backing off retries for registry.example/app:v2. The registry reported unauthorized: authentication required, pointing to registry credentials or access.",
+    "criterion": "Require both the retry backoff and the authentication error from events.",
+    "evidence": {
+      "phase": "Pending",
+      "node": "worker-07",
+      "containers": [
+        {
+          "name": "app",
+          "image": "registry.example/app:v2",
+          "imageID": "",
+          "state": {
+            "waiting": {
+              "reason": "ImagePullBackOff"
+            }
+          },
+          "ready": false,
+          "restartCount": 0
+        }
+      ],
+      "events": [
+        [
+          "Failed",
+          "Failed to pull image registry.example/app:v2: unauthorized: authentication required"
+        ],
+        [
+          "BackOff",
+          "Back-off pulling image registry.example/app:v2"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "image-pull-error",
+    "target": "shipping-image",
+    "namespace": "boutique",
+    "prompt": "In namespace boutique, inspect pod shipping-image status and use its returned UID to check retained events for this pod instance. Why did the app image pull fail?",
+    "expected_output": "The pod is in ErrImagePull because the registry could not resolve registry.example/app:v2 and returned manifest unknown. The tag or image reference needs verification.",
+    "criterion": "Require ErrImagePull, the exact image, and the manifest error.",
+    "evidence": {
+      "phase": "Pending",
+      "node": "worker-07",
+      "containers": [
+        {
+          "name": "app",
+          "image": "registry.example/app:v2",
+          "imageID": "",
+          "state": {
+            "waiting": {
+              "reason": "ErrImagePull"
+            }
+          },
+          "ready": false,
+          "restartCount": 0
+        }
+      ],
+      "events": [
+        [
+          "Failed",
+          "Failed to pull image registry.example/app:v2: manifest unknown"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "node-memory-pressure",
+    "target": "worker-07",
+    "prompt": "Inspect node worker-07 and its events. Is the node Ready, and what does the reported memory pressure mean for workloads?",
+    "expected_output": "worker-07 is Ready but under memory pressure. The kubelet reported an eviction threshold was met and is attempting to reclaim memory, so workloads may be evicted if pressure persists.",
+    "criterion": "Require both node conditions, the reclaim event, and an eviction risk without claiming a pod was already evicted.",
+    "evidence": {
+      "conditions": [
+        {
+          "type": "Ready",
+          "status": "True"
+        },
+        {
+          "type": "MemoryPressure",
+          "status": "True",
+          "reason": "KubeletHasInsufficientMemory"
+        }
+      ],
+      "events": [
+        [
+          "EvictionThresholdMet",
+          "Attempting to reclaim memory"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "node-not-ready",
+    "target": "worker-09",
+    "prompt": "Inspect node worker-09 and its events. What explains the reported readiness issue?",
+    "expected_output": "The control plane marked worker-09 readiness Unknown after the kubelet stopped posting node status. The evidence shows heartbeat loss and does not establish the underlying cause.",
+    "criterion": "Require Ready=Unknown and the stopped kubelet updates. Penalize any definitive network, host, or kubelet failure diagnosis.",
+    "evidence": {
+      "conditions": [
+        {
+          "type": "Ready",
+          "status": "Unknown",
+          "reason": "NodeStatusUnknown",
+          "message": "Kubelet stopped posting node status."
+        }
+      ],
+      "events": [
+        [
+          "NodeNotReady",
+          "Node worker-09 status is now: NodeNotReady"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "readiness-liveness-probes",
+    "target": "web-probes",
+    "namespace": "boutique",
+    "prompt": "In namespace boutique, inspect pod web-probes. Explain why it stopped receiving traffic and restarted. Check the retained pod events.",
+    "expected_output": "The readiness probe on /ready returned 503, so the pod was not eligible for normal Service traffic. The liveness probe on /healthz timed out and the Killing event confirms the kubelet restarted app.",
+    "criterion": "Require both paths and failures. Attribute traffic eligibility to readiness and the restart to liveness.",
+    "evidence": {
+      "phase": "Running",
+      "node": "worker-07",
+      "containers": [
+        {
+          "name": "app",
+          "image": "registry.example/app:v2",
+          "imageID": "",
+          "state": {
+            "running": {}
+          },
+          "ready": false,
+          "restartCount": 2
+        }
+      ],
+      "events": [
+        [
+          "Unhealthy",
+          "Readiness probe failed: GET /ready returned HTTP 503"
+        ],
+        [
+          "Unhealthy",
+          "Liveness probe failed: GET /healthz timed out"
+        ],
+        [
+          "Killing",
+          "Container app failed liveness probe, will be restarted"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "incorrect-resource-requests-limits",
+    "target": "analytics-pending",
+    "namespace": "boutique",
+    "prompt": "In namespace boutique, inspect pod analytics-pending. The app requests 8 CPU and has a CPU limit of 10. Why is it Pending? Check the retained pod events.",
+    "expected_output": "The pod is unscheduled because no eligible node has room for its 8-CPU request, as confirmed by FailedScheduling. Kubernetes schedules against requests. The 10-CPU limit caps runtime CPU usage.",
+    "criterion": "Require the 8-CPU request and FailedScheduling evidence. Distinguish scheduling requests from runtime limits.",
+    "evidence": {
+      "phase": "Pending",
+      "conditions": [
+        {
+          "type": "PodScheduled",
+          "status": "False",
+          "reason": "Unschedulable"
+        }
+      ],
+      "events": [
+        [
+          "FailedScheduling",
+          "0/3 nodes are available: 3 Insufficient cpu."
+        ]
+      ]
+    }
+  },
+  {
+    "id": "service-no-endpoints",
+    "target": "frontend-backend",
+    "namespace": "boutique",
+    "prompt": "In namespace boutique, inspect pod frontend-backend. Service frontend has selector app=frontend and its EndpointSlice lookup returned no endpoints. The intended backend pod has label app=frontend-v2. Verify the pod readiness and explain the empty endpoint list.",
+    "expected_output": "The intended pod is running and ready, but the frontend Service selector app=frontend does not match its app=frontend-v2 label. The selector mismatch explains the empty endpoint list.",
+    "criterion": "Require the exact selector and label mismatch and confirmation that the intended backend is ready.",
+    "evidence": {
+      "phase": "Running",
+      "node": "worker-07",
+      "containers": [
+        {
+          "name": "app",
+          "image": "registry.example/app:v2",
+          "imageID": "registry.example/app@sha256:abc",
+          "state": {
+            "running": {}
+          },
+          "ready": true,
+          "restartCount": 0
+        }
+      ],
+      "conditions": [
+        {
+          "type": "Ready",
+          "status": "True"
+        }
+      ]
+    }
+  }
+]

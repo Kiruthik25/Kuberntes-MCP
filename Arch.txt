@@ -1,0 +1,72 @@
+KUBERNETES INVESTIGATION AGENT ARCHITECTURE
+
+The repository answers questions about Kubernetes workloads using live,
+read-only evidence. It provides a command-line agent, a Streamlit interface,
+an MCP server that queries Kubernetes, and a standalone log analyzer.
+
+REQUEST FLOW
+
+    CLI question or Streamlit form
+                |
+                v
+    cluster_agent.py <--------> Groq model
+                |
+                v
+    k8s_mcp_client.py ---> k8s_mcp_server.py ---> k8s_tools.py ---> Kubernetes API
+
+cluster_agent.py runs an investigation for one question. It opens an MCP
+session, discovers the tool schemas, and passes them to the Groq model. The
+agent validates requested tool names, executes calls through MCP, and feeds
+structured lookup results back to the model. It allows up to six tool rounds
+before asking the model to summarize the evidence. A pod status response can
+supply the pod UID for a later event lookup, so events can be tied to the
+same pod instance. The CLI prints the answer. Streamlit calls the same agent
+function, displays tool activity and the result, and keeps past runs in the
+current browser session. Each new question starts a separate investigation.
+
+MCP AND KUBERNETES
+
+k8s_mcp_client.py connects over Streamable HTTP. The direct-run endpoint is
+http://127.0.0.1:8765/mcp by default. Compose and Kubernetes point the client
+at http://mcp:8765/mcp using K8S_MCP_URL. The server registers six tools.
+
+  list_pods                Pod inventory, phase, readiness, and restarts.
+  get_pod_status           Status, conditions, container states, and pod UID.
+  get_pod_logs             Current or previous container log text.
+  get_pod_events           Events for a pod, optionally filtered by UID.
+  get_deployment_history   Retained deployment revisions from ReplicaSets.
+  get_node                 Node status and details, with optional events.
+
+k8s_tools.py uses the Python Kubernetes client to query the Core and Apps
+APIs and shape the results. The MCP server translates Kubernetes and transport
+failures into tool errors. Kubernetes access belongs to the MCP process. A
+direct run uses kubeconfig. Compose mounts a kubeconfig with a short-lived
+service account token. A Kubernetes Deployment uses in-cluster credentials
+unless KUBECONFIG is explicitly set. The supplied RBAC grants only the get
+and list operations needed by the tools.
+
+LOG ANALYSIS AND DATA FLOW
+
+investigate.py accepts a log file, stdin, or pod logs fetched through MCP.
+It numbers the supplied lines, enforces a 20,000-character input limit, asks
+Groq for a structured incident analysis, validates line references, and
+renders a Markdown report. The main agent can return raw logs directly or
+call this analyzer when a question asks for log analysis. Groq receives the
+user's question and structured tool evidence used by the agent. Log text is
+sent to Groq when the analyzer runs. Agent and Streamlit obtain the Groq key
+from their runtime configuration.
+
+DEPLOYMENT AND VERIFICATION
+
+Dockerfile and compose.yaml define the three images and local Compose wiring.
+In Kubernetes, k8s/kustomization.yaml installs access resources plus the MCP
+and Streamlit Deployments and their separate ClusterIP Services. The agent
+uses k8s/agent-job.yaml to run once per question. The local deployment guide
+explains image loading, credentials, rollouts, and smoke tests. See docker.txt
+for the image build and deplyoment.txt for the Kubernetes runbook.
+
+tests/test_k8s_mcp.py verifies MCP schemas, tool errors, log handling, and
+agent behavior using an in-process MCP server and test doubles. The DeepEval
+cases exercise pod listing and troubleshooting against simulated Kubernetes
+responses using Groq. README.md documents the direct Python entry points
+and evaluation commands.
